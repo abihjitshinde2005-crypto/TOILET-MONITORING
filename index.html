@@ -3,203 +3,226 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Advanced Realtime Sensor Dashboard</title>
+<title>Smart Toilet Monitoring Dashboard</title>
 
-<!-- Chart.js CDN -->
+<!-- Chart.js & Supabase -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js"></script>
+<!-- Font Awesome Icons -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"/>
 
 <style>
-body {
-    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-    background: linear-gradient(135deg,#74ebd5,#ACB6E5);
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
+:root {
+    --bg-light:#f0f4f8;
+    --card-light:#fff;
+    --text-light:#fff;
+    --text-dark:#333;
 }
-h1 {
-    color: #fff;
-    margin: 20px 0;
-    text-shadow: 1px 1px 4px #000;
+body {
+    margin:0; padding:0;
+    font-family:'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background: linear-gradient(135deg,#00c6ff,#0072ff);
+    color: var(--text-dark);
+    transition: background 0.5s, color 0.5s;
+}
+h1 { 
+    text-align:center; 
+    margin:30px 0; 
+    font-size:3rem; 
+    color:#fff; 
+    text-shadow:2px 2px 5px #000; 
 }
 .sensor-container {
-    display: grid;
-    grid-template-columns: repeat(auto-fit,minmax(180px,1fr));
-    gap: 20px;
-    width: 95%;
-    max-width: 1200px;
-    margin-bottom: 40px;
+    display:grid;
+    grid-template-columns: repeat(auto-fit,minmax(220px,1fr));
+    gap:20px;
+    width:95%;
+    max-width:1200px;
+    margin:20px auto;
 }
 .sensor-card {
-    background: #fff;
-    border-radius: 15px;
-    padding: 20px;
-    text-align: center;
-    box-shadow: 0 8px 15px rgba(0,0,0,0.3);
-    transition: transform 0.3s, box-shadow 0.3s;
+    background:var(--card-light);
+    border-radius:15px;
+    padding:20px;
+    text-align:center;
+    box-shadow:0 8px 20px rgba(0,0,0,0.3);
+    transition: transform 0.3s, box-shadow 0.3s, background 0.3s;
+    position: relative;
 }
-.sensor-card:hover {
-    transform: translateY(-5px);
-    box-shadow: 0 12px 20px rgba(0,0,0,0.4);
+.sensor-card:hover { transform:translateY(-5px); box-shadow:0 12px 25px rgba(0,0,0,0.5);}
+.sensor-card h2 { font-size:18px; margin-bottom:10px; display:flex; align-items:center; justify-content:center; gap:5px;}
+.sensor-card .value { font-size:28px; font-weight:bold; margin-bottom:5px; }
+.sensor-card .stats { font-size:14px; margin-top:5px; color:#555; }
+.high { color:#e84118; }
+.normal { color:#44bd32; }
+.trend { font-size:16px; margin-left:5px; }
+.alert-icon {
+    position:absolute; top:10px; right:10px; font-size:20px; display:none;
 }
-.sensor-card h2 {
-    font-size: 20px;
-    margin-bottom: 10px;
-    color: #333;
-}
-.sensor-card .value {
-    font-size: 28px;
-    font-weight: bold;
-    color: #007BFF;
-}
-.high { color: #FF3B3B; }
-.normal { color: #28A745; }
+.alert-icon.active { display:block; animation: blink 1s infinite; color:#e84118; }
+@keyframes blink {0%,50%,100%{opacity:1} 25%,75%{opacity:0}}
 
 .chart-container {
-    background: #fff;
-    padding: 15px;
-    border-radius: 15px;
-    box-shadow: 0 8px 15px rgba(0,0,0,0.3);
-    margin-bottom: 30px;
-    width: 95%;
-    max-width: 1200px;
+    background:var(--card-light); border-radius:15px; padding:15px;
+    margin:20px auto; max-width:1200px; box-shadow:0 8px 20px rgba(0,0,0,0.3);
 }
-canvas {
-    width: 100% !important;
-    height: 250px !important;
+canvas { width:100% !important; height:250px !important; }
+#downloadCSV {
+    display: block;
+    margin: 20px auto 50px;
+    padding: 10px 25px;
+    font-size: 16px;
+    border-radius: 10px;
+    border: none;
+    background: #44bd32; /* Green color */
+    color: #fff;
+    cursor: pointer;
+    transition: background 0.3s;
 }
+#downloadCSV:hover {
+    background: #2f9e1f; /* Darker green on hover */
+}
+
 </style>
 </head>
 <body>
 
-<h1>Advanced Realtime Sensor Dashboard</h1>
+<h1>Smart Toilet Monitoring Dashboard</h1>
 
 <!-- Sensor Cards -->
 <div class="sensor-container">
     <div class="sensor-card" id="pressure">
-        <h2>Pressure</h2>
+        <h2><i class="fas fa-tachometer-alt"></i> Pressure <span class="trend" id="trend-pressure">↔</span></h2>
         <p class="value">-- Pa</p>
+        <p class="stats" id="stats-pressure">Min: -- | Max: -- | Avg: --</p>
+        <i class="fas fa-exclamation-triangle alert-icon" id="alert-pressure"></i>
     </div>
     <div class="sensor-card" id="mq2">
-        <h2>MQ2</h2>
+        <h2><i class="fas fa-smog"></i> Smoke (MQ2) <span class="trend" id="trend-mq2">↔</span></h2>
         <p class="value">--</p>
+        <p class="stats" id="stats-mq2">Min: -- | Max: -- | Avg: --</p>
+        <i class="fas fa-exclamation-triangle alert-icon" id="alert-mq2"></i>
     </div>
     <div class="sensor-card" id="mq137">
-        <h2>MQ137</h2>
+        <h2><i class="fas fa-chemical"></i> Ammonia (MQ137) <span class="trend" id="trend-mq137">↔</span></h2>
         <p class="value">--</p>
+        <p class="stats" id="stats-mq137">Min: -- | Max: -- | Avg: --</p>
+        <i class="fas fa-exclamation-triangle alert-icon" id="alert-mq137"></i>
     </div>
     <div class="sensor-card" id="voc">
-        <h2>VOC</h2>
+        <h2><i class="fas fa-wind"></i> VOC <span class="trend" id="trend-voc">↔</span></h2>
         <p class="value">--</p>
+        <p class="stats" id="stats-voc">Min: -- | Max: -- | Avg: --</p>
+        <i class="fas fa-exclamation-triangle alert-icon" id="alert-voc"></i>
     </div>
     <div class="sensor-card" id="status">
-        <h2>Status</h2>
+        <h2><i class="fas fa-info-circle"></i> Status</h2>
         <p class="value">--</p>
     </div>
 </div>
 
 <!-- Charts -->
-<div class="chart-container">
-    <h2>Pressure Trend</h2>
-    <canvas id="pressureChart"></canvas>
-</div>
-<div class="chart-container">
-    <h2>MQ2 Trend</h2>
-    <canvas id="mq2Chart"></canvas>
-</div>
-<div class="chart-container">
-    <h2>MQ137 Trend</h2>
-    <canvas id="mq137Chart"></canvas>
-</div>
-<div class="chart-container">
-    <h2>VOC Trend</h2>
-    <canvas id="vocChart"></canvas>
-</div>
+<div class="chart-container"><h2>Pressure Trend</h2><canvas id="pressureChart"></canvas></div>
+<div class="chart-container"><h2>MQ2 Trend</h2><canvas id="mq2Chart"></canvas></div>
+<div class="chart-container"><h2>MQ137 Trend</h2><canvas id="mq137Chart"></canvas></div>
+<div class="chart-container"><h2>VOC Trend</h2><canvas id="vocChart"></canvas></div>
+
+<button id="downloadCSV">Download CSV</button>
 
 <script>
-const SUPABASE_URL = 'https://zxrghjceuouepfrqefuv.supabase.co';
+// Supabase setup
+
+/* ====== CONFIG - replace these ====== */
+const SUPABASE_URL = 'https://zxrghjceuouepfrqefuv.supabase.co'; // your project URL
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inp4cmdoamNldW91ZXBmcnFlZnV2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjIxMDg1MjAsImV4cCI6MjA3NzY4NDUyMH0.wKadbFlhqP_XYCePnSXpwpuH2CIXXwYt6Pd7r0uqJPg';
-const TABLE = 'telemetry';
-const client = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+/* ==================================== */
 
-// Store latest data points for charts
-let pressureData = [];
-let mq2Data = [];
-let mq137Data = [];
-let vocData = [];
-let labels = [];
+const TABLE='telemetry';
+const client = supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
 
-// Chart.js initialization
-const pressureChart = new Chart(document.getElementById('pressureChart'), {
-    type: 'line',
-    data: { labels, datasets: [{ label: 'Pressure', data: pressureData, borderColor: '#007BFF', tension: 0.2 }] },
-    options: { responsive:true, animation:false, scales:{y:{beginAtZero:false}} }
-});
-const mq2Chart = new Chart(document.getElementById('mq2Chart'), {
-    type: 'line',
-    data: { labels, datasets: [{ label: 'MQ2', data: mq2Data, borderColor: '#FF3B3B', tension: 0.2 }] },
-    options: { responsive:true, animation:false, scales:{y:{beginAtZero:true}} }
-});
-const mq137Chart = new Chart(document.getElementById('mq137Chart'), {
-    type: 'line',
-    data: { labels, datasets: [{ label: 'MQ137', data: mq137Data, borderColor: '#28A745', tension: 0.2 }] },
-    options: { responsive:true, animation:false, scales:{y:{beginAtZero:true}} }
-});
-const vocChart = new Chart(document.getElementById('vocChart'), {
-    type: 'line',
-    data: { labels, datasets: [{ label: 'VOC', data: vocData, borderColor: '#FFC107', tension: 0.2 }] },
-    options: { responsive:true, animation:false, scales:{y:{beginAtZero:true}} }
-});
+// Thresholds
+const thresholds={pressure:1200,mq2:2000,mq137:500,voc:40000};
 
-// Update UI + charts
-function updateUI(latest) {
-    document.querySelector('#pressure .value').textContent = latest.pressure ?? 'N/A';
-    document.querySelector('#mq2 .value').textContent = latest.mq2 ?? 'N/A';
-    document.querySelector('#mq137 .value').textContent = latest.mq137 ?? 'N/A';
-    document.querySelector('#voc .value').textContent = latest.voc ?? 'N/A';
-    document.querySelector('#status .value').textContent = latest.status ?? 'N/A';
+// Data arrays
+let labels=[],pressureData=[],mq2Data=[],mq137Data=[],vocData=[],csvData=[];
+let stats={pressure:[],mq2:[],mq137:[],voc:[]};
+let lastValues={pressure:null,mq2:null,mq137:null,voc:null};
 
-    // Add to chart
-    const time = new Date().toLocaleTimeString();
-    labels.push(time);
-    pressureData.push(latest.pressure ?? 0);
-    mq2Data.push(latest.mq2 ?? 0);
-    mq137Data.push(latest.mq137 ?? 0);
-    vocData.push(latest.voc ?? 0);
+// Charts
+const pressureChart=new Chart(document.getElementById('pressureChart'),{type:'line',data:{labels,datasets:[{label:'Pressure',data:pressureData,borderColor:'#0097e6',tension:0.2}]},options:{responsive:true,animation:false}});
+const mq2Chart=new Chart(document.getElementById('mq2Chart'),{type:'line',data:{labels,datasets:[{label:'MQ2',data:mq2Data,borderColor:'#e84118',tension:0.2}]},options:{responsive:true,animation:false}});
+const mq137Chart=new Chart(document.getElementById('mq137Chart'),{type:'line',data:{labels,datasets:[{label:'MQ137',data:mq137Data,borderColor:'#44bd32',tension:0.2}]},options:{responsive:true,animation:false}});
+const vocChart=new Chart(document.getElementById('vocChart'),{type:'line',data:{labels,datasets:[{label:'VOC',data:vocData,borderColor:'#fbc531',tension:0.2}]},options:{responsive:true,animation:false}});
 
-    if (labels.length > 20) {
-        labels.shift();
-        pressureData.shift();
-        mq2Data.shift();
-        mq137Data.shift();
-        vocData.shift();
-    }
-
-    pressureChart.update();
-    mq2Chart.update();
-    mq137Chart.update();
-    vocChart.update();
+// Helper: update min/max/avg stats
+function updateStats(sensor,value){
+    stats[sensor].push(value);
+    const min=Math.min(...stats[sensor]);
+    const max=Math.max(...stats[sensor]);
+    const avg=(stats[sensor].reduce((a,b)=>a+b,0)/stats[sensor].length).toFixed(2);
+    document.getElementById(`stats-${sensor}`).textContent=`Min: ${min} | Max: ${max} | Avg: ${avg}`;
 }
 
-// Initial fetch of latest row
-async function fetchLatest() {
-    let { data, error } = await client
-        .from(TABLE)
-        .select('*')
-        .order('id', { ascending: false })
-        .limit(1);
-    if(data && data.length > 0) updateUI(data[0]);
+// Update UI
+function updateUI(latest){
+    const time=new Date().toLocaleTimeString();
+    ['pressure','mq2','mq137','voc'].forEach(sensor=>{
+        const el=document.querySelector(`#${sensor} .value`);
+        const trendEl=document.getElementById(`trend-${sensor}`);
+        const alertEl=document.getElementById(`alert-${sensor}`);
+        const value=latest[sensor]??0;
+        el.textContent=value;
+
+        // Trend
+        if(lastValues[sensor]!==null){ trendEl.textContent=value>lastValues[sensor]?'↑':value<lastValues[sensor]?'↓':'↔';}
+        lastValues[sensor]=value;
+
+        // Alert
+        if(value>thresholds[sensor]){ alertEl.classList.add('active'); el.classList.add('high'); el.classList.remove('normal'); }
+        else{ alertEl.classList.remove('active'); el.classList.add('normal'); el.classList.remove('high'); }
+
+        // Stats
+        updateStats(sensor,value);
+    });
+
+    // Status
+    const statusEl=document.querySelector('#status .value');
+    statusEl.textContent=latest.status??'N/A';
+    statusEl.className='value '+(latest.status?.toLowerCase().includes('ok')?'normal':'high');
+
+    // Update charts
+    labels.push(time);
+    pressureData.push(latest.pressure??0); mq2Data.push(latest.mq2??0);
+    mq137Data.push(latest.mq137??0); vocData.push(latest.voc??0);
+    if(labels.length>30){ labels.shift(); pressureData.shift(); mq2Data.shift(); mq137Data.shift(); vocData.shift(); }
+
+    pressureChart.update(); mq2Chart.update(); mq137Chart.update(); vocChart.update();
+
+    // CSV
+    csvData.push({time,...latest});
+}
+
+// CSV Download
+document.getElementById('downloadCSV').addEventListener('click',()=>{
+    if(csvData.length===0){ alert('No data'); return; }
+    const keys=Object.keys(csvData[0]);
+    const csv=[keys.join(','),...csvData.map(r=>keys.map(k=>r[k]).join(','))].join('\n');
+    const blob=new Blob([csv],{type:'text/csv'});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a'); a.href=url; a.download='toilet_data.csv'; a.click();
+    URL.revokeObjectURL(url);
+});
+
+// Fetch latest
+async function fetchLatest(){
+    let {data}=await client.from(TABLE).select('*').order('id',{ascending:false}).limit(1);
+    if(data && data.length>0) updateUI(data[0]);
 }
 fetchLatest();
 
-// Realtime subscription
-client
-  .channel(`realtime_${TABLE}`)
-  .on('postgres_changes', { event: 'INSERT', schema: 'public', table: TABLE }, payload => {
-      updateUI(payload.new);
-  })
+// Realtime
+client.channel(`realtime_${TABLE}`)
+  .on('postgres_changes',{event:'INSERT',schema:'public',table:TABLE},payload=>{ updateUI(payload.new); })
   .subscribe();
 </script>
 
