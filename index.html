@@ -3,7 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Realtime Sensor Dashboard</title>
+<title>Advanced Realtime Sensor Dashboard</title>
+
+<!-- Chart.js CDN -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js"></script>
+
 <style>
 body {
     font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
@@ -16,15 +21,16 @@ body {
 }
 h1 {
     color: #fff;
-    margin: 30px 0;
+    margin: 20px 0;
     text-shadow: 1px 1px 4px #000;
 }
 .sensor-container {
     display: grid;
     grid-template-columns: repeat(auto-fit,minmax(180px,1fr));
     gap: 20px;
-    width: 90%;
-    max-width: 1000px;
+    width: 95%;
+    max-width: 1200px;
+    margin-bottom: 40px;
 }
 .sensor-card {
     background: #fff;
@@ -50,13 +56,27 @@ h1 {
 }
 .high { color: #FF3B3B; }
 .normal { color: #28A745; }
+
+.chart-container {
+    background: #fff;
+    padding: 15px;
+    border-radius: 15px;
+    box-shadow: 0 8px 15px rgba(0,0,0,0.3);
+    margin-bottom: 30px;
+    width: 95%;
+    max-width: 1200px;
+}
+canvas {
+    width: 100% !important;
+    height: 250px !important;
+}
 </style>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js"></script>
 </head>
 <body>
 
-<h1>Realtime Sensor Dashboard</h1>
+<h1>Advanced Realtime Sensor Dashboard</h1>
 
+<!-- Sensor Cards -->
 <div class="sensor-container">
     <div class="sensor-card" id="pressure">
         <h2>Pressure</h2>
@@ -80,39 +100,104 @@ h1 {
     </div>
 </div>
 
+<!-- Charts -->
+<div class="chart-container">
+    <h2>Pressure Trend</h2>
+    <canvas id="pressureChart"></canvas>
+</div>
+<div class="chart-container">
+    <h2>MQ2 Trend</h2>
+    <canvas id="mq2Chart"></canvas>
+</div>
+<div class="chart-container">
+    <h2>MQ137 Trend</h2>
+    <canvas id="mq137Chart"></canvas>
+</div>
+<div class="chart-container">
+    <h2>VOC Trend</h2>
+    <canvas id="vocChart"></canvas>
+</div>
+
 <script>
 const SUPABASE_URL = 'https://zxrghjceuouepfrqefuv.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inp4cmdoamNldW91ZXBmcnFlZnV2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjIxMDg1MjAsImV4cCI6MjA3NzY4NDUyMH0.wKadbFlhqP_XYCePnSXpwpuH2CIXXwYt6Pd7r0uqJPg';
 const TABLE = 'telemetry';
-
 const client = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-// Function to update UI
+// Store latest data points for charts
+let pressureData = [];
+let mq2Data = [];
+let mq137Data = [];
+let vocData = [];
+let labels = [];
+
+// Chart.js initialization
+const pressureChart = new Chart(document.getElementById('pressureChart'), {
+    type: 'line',
+    data: { labels, datasets: [{ label: 'Pressure', data: pressureData, borderColor: '#007BFF', tension: 0.2 }] },
+    options: { responsive:true, animation:false, scales:{y:{beginAtZero:false}} }
+});
+const mq2Chart = new Chart(document.getElementById('mq2Chart'), {
+    type: 'line',
+    data: { labels, datasets: [{ label: 'MQ2', data: mq2Data, borderColor: '#FF3B3B', tension: 0.2 }] },
+    options: { responsive:true, animation:false, scales:{y:{beginAtZero:true}} }
+});
+const mq137Chart = new Chart(document.getElementById('mq137Chart'), {
+    type: 'line',
+    data: { labels, datasets: [{ label: 'MQ137', data: mq137Data, borderColor: '#28A745', tension: 0.2 }] },
+    options: { responsive:true, animation:false, scales:{y:{beginAtZero:true}} }
+});
+const vocChart = new Chart(document.getElementById('vocChart'), {
+    type: 'line',
+    data: { labels, datasets: [{ label: 'VOC', data: vocData, borderColor: '#FFC107', tension: 0.2 }] },
+    options: { responsive:true, animation:false, scales:{y:{beginAtZero:true}} }
+});
+
+// Update UI + charts
 function updateUI(latest) {
     document.querySelector('#pressure .value').textContent = latest.pressure ?? 'N/A';
     document.querySelector('#mq2 .value').textContent = latest.mq2 ?? 'N/A';
     document.querySelector('#mq137 .value').textContent = latest.mq137 ?? 'N/A';
     document.querySelector('#voc .value').textContent = latest.voc ?? 'N/A';
     document.querySelector('#status .value').textContent = latest.status ?? 'N/A';
+
+    // Add to chart
+    const time = new Date().toLocaleTimeString();
+    labels.push(time);
+    pressureData.push(latest.pressure ?? 0);
+    mq2Data.push(latest.mq2 ?? 0);
+    mq137Data.push(latest.mq137 ?? 0);
+    vocData.push(latest.voc ?? 0);
+
+    if (labels.length > 20) {
+        labels.shift();
+        pressureData.shift();
+        mq2Data.shift();
+        mq137Data.shift();
+        vocData.shift();
+    }
+
+    pressureChart.update();
+    mq2Chart.update();
+    mq137Chart.update();
+    vocChart.update();
 }
 
-// Initial fetch to show latest data
+// Initial fetch of latest row
 async function fetchLatest() {
     let { data, error } = await client
         .from(TABLE)
         .select('*')
         .order('id', { ascending: false })
         .limit(1);
-
-    if (data && data.length > 0) updateUI(data[0]);
+    if(data && data.length > 0) updateUI(data[0]);
 }
 fetchLatest();
 
-// Subscribe to realtime inserts
+// Realtime subscription
 client
   .channel(`realtime_${TABLE}`)
   .on('postgres_changes', { event: 'INSERT', schema: 'public', table: TABLE }, payload => {
-      console.log('New row:', payload.new);
       updateUI(payload.new);
   })
   .subscribe();
